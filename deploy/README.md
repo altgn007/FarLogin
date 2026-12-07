@@ -1,0 +1,23 @@
+# deploy
+
+Infrastructure for running FarLogin locally.
+
+- `docker-compose.yml` — all services (currently: NATS). Included by the root `compose.yaml`.
+- `nats/nats.conf` — NATS server configuration.
+
+## Run
+
+From the repository root:
+
+```bash
+docker compose up -d
+docker compose ps
+```
+
+NATS monitoring: <http://localhost:8222>
+
+To use the NATS CLI without installing it, run it from the `nats-box` image on the same network:
+
+```bash
+docker run --rm -it --network farlogin_default natsio/nats-box nats -s nats://nats:4222 sub ">"
+```

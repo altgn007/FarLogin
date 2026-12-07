@@ -1,0 +1,5 @@
+# Keep LF line endings in the repo so shell scripts and configs work inside Linux containers.
+* text=auto eol=lf
+*.png binary
+*.gif binary
+*.jpg binary

@@ -17,6 +17,7 @@ coverage/
 *.crt
 *.creds
 deploy/certs/
+.secrets/
 
 # Logs
 *.log

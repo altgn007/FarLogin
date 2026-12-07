@@ -1,27 +1,51 @@
 name: farlogin
 
+# Mounts one sub-directory of the `secrets` volume read-only (created by `setup`).
+x-secrets: &secrets
+  type: volume
+  source: secrets
+  read_only: true
+
 # Shared settings for the demo agents ("fake IoT devices").
 x-agent: &agent
   build: ../agent
   image: farlogin/flnode:dev
   environment: &agent-env
-    FL_NATS_URL: nats://nats:4222
+    FL_NATS_URL: tls://nats:4222
+    FL_ENROLL_URL: https://web:8443
+    FL_CA_FILE: /etc/flnode/ca/ca.pem
+    FL_CREDS_FILE: /var/lib/flnode/flnode.creds
     FL_HEARTBEAT_INTERVAL: "5"
     RUST_LOG: info,async_nats=warn
   depends_on:
     nats:
       condition: service_healthy
+    web:
+      condition: service_healthy
   restart: unless-stopped
 
 services:
+  # Creates TLS certificates and NATS keys on the first start, then exits.
+  setup:
+    build: ./setup
+    image: farlogin/setup:dev
+    volumes:
+      - secrets:/secrets
+
   nats:
     image: nats:2.11-alpine
     command: ["--config", "/etc/nats/nats.conf"]
     volumes:
       - ./nats/nats.conf:/etc/nats/nats.conf:ro
+      - <<: *secrets
+        target: /etc/nats/secrets
+        volume: { subpath: nats }
     ports:
-      - "4222:4222" # client connections (agents, server)
-      - "8222:8222" # HTTP monitoring
+      - "4222:4222" # client connections: TLS + JWT authentication required
+      - "127.0.0.1:8222:8222" # HTTP monitoring, local only
+    depends_on:
+      setup:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://localhost:8222/healthz"]
       interval: 5s
@@ -38,7 +62,7 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql
     ports:
-      - "5432:5432" # exposed for local development (`npm run start:dev`)
+      - "127.0.0.1:5432:5432" # for local development (`npm run start:dev`), local only
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U farlogin -d farlogin"]
       interval: 5s
@@ -51,14 +75,27 @@ services:
     image: farlogin/server:dev
     environment:
       DATABASE_URL: postgresql://farlogin:${POSTGRES_PASSWORD:-farlogin}@postgres:5432/farlogin?schema=public
-      NATS_URL: nats://nats:4222
+      NATS_URL: tls://nats:4222
+      NATS_CA_FILE: /run/secrets/farlogin/ca.pem
+      NATS_CREDS_FILE: /run/secrets/farlogin/backend.creds
+      NATS_ACCOUNT_PUBLIC_KEY_FILE: /run/secrets/farlogin/account.pub
+      NATS_ACCOUNT_SIGNING_KEY_FILE: /run/secrets/farlogin/account-signing.nk
+      # What new devices are told to use (shown in the "Add device" install command).
+      PUBLIC_NATS_URL: tls://nats:4222
+      PUBLIC_ENROLL_URL: https://web:8443
       TRUST_PROXY: "true" # behind the nginx in the web container
       # Development defaults; override them in a root .env file (see .env.example).
       JWT_SECRET: ${JWT_SECRET:-insecure-development-secret-do-not-use-in-production}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-farlogin}
+      # One-time tokens that let the two demo agents enroll on their first start.
+      DEMO_ENROLLMENT_TOKENS: edge-gateway-01=${DEMO_TOKEN_1:-demo-edge-gateway-01-enrollment},sensor-hub-02=${DEMO_TOKEN_2:-demo-sensor-hub-02-enrollment}
+    volumes:
+      - <<: *secrets
+        target: /run/secrets/farlogin
+        volume: { subpath: server }
     ports:
-      - "3000:3000" # REST API, Swagger UI (/api/docs), terminal WebSocket (/ws/terminal)
+      - "127.0.0.1:3000:3000" # REST API, Swagger UI (/api/docs); local only, the web UI proxies it
     depends_on:
       nats:
         condition: service_healthy
@@ -74,11 +111,21 @@ services:
   web:
     build: ../web
     image: farlogin/web:dev
+    volumes:
+      - <<: *secrets
+        target: /etc/nginx/certs
+        volume: { subpath: web }
     ports:
       - "8080:8080" # web UI → http://localhost:8080
+      - "8443:8443" # the same over HTTPS; devices enroll here
     depends_on:
       server:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/api/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
     restart: unless-stopped
 
   agent-1:
@@ -87,6 +134,12 @@ services:
     environment:
       <<: *agent-env
       FL_DEVICE_ID: edge-gateway-01
+      FL_ENROLL_TOKEN: ${DEMO_TOKEN_1:-demo-edge-gateway-01-enrollment}
+    volumes:
+      - agent1-data:/var/lib/flnode
+      - <<: *secrets
+        target: /etc/flnode/ca
+        volume: { subpath: public }
 
   agent-2:
     <<: *agent
@@ -94,6 +147,15 @@ services:
     environment:
       <<: *agent-env
       FL_DEVICE_ID: sensor-hub-02
+      FL_ENROLL_TOKEN: ${DEMO_TOKEN_2:-demo-sensor-hub-02-enrollment}
+    volumes:
+      - agent2-data:/var/lib/flnode
+      - <<: *secrets
+        target: /etc/flnode/ca
+        volume: { subpath: public }
 
 volumes:
   pgdata:
+  secrets:
+  agent1-data:
+  agent2-data:

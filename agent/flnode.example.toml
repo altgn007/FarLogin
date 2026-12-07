@@ -1,0 +1,7 @@
+# Example FLNode configuration. Copy to flnode.toml and pass it with --config.
+# Every key is optional and can be overridden with an environment variable
+# (FL_NATS_URL, FL_DEVICE_ID, FL_HEARTBEAT_INTERVAL) or a CLI flag.
+
+nats_url = "nats://127.0.0.1:4222"
+device_id = "edge-gateway-01"   # 1-64 chars from [A-Za-z0-9_-]; defaults to the short hostname
+heartbeat_interval_secs = 10

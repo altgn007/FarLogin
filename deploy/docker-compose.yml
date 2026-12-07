@@ -1,5 +1,18 @@
 name: farlogin
 
+# Shared settings for the demo agents ("fake IoT devices").
+x-agent: &agent
+  build: ../agent
+  image: farlogin/flnode:dev
+  environment: &agent-env
+    FL_NATS_URL: nats://nats:4222
+    FL_HEARTBEAT_INTERVAL: "5"
+    RUST_LOG: info,async_nats=warn
+  depends_on:
+    nats:
+      condition: service_healthy
+  restart: unless-stopped
+
 services:
   nats:
     image: nats:2.11-alpine
@@ -15,3 +28,17 @@ services:
       timeout: 3s
       retries: 10
     restart: unless-stopped
+
+  agent-1:
+    <<: *agent
+    hostname: edge-gateway-01
+    environment:
+      <<: *agent-env
+      FL_DEVICE_ID: edge-gateway-01
+
+  agent-2:
+    <<: *agent
+    hostname: sensor-hub-02
+    environment:
+      <<: *agent-env
+      FL_DEVICE_ID: sensor-hub-02

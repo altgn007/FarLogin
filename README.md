@@ -19,7 +19,8 @@ Browser-based remote terminal access to IoT and field devices behind NAT/CGNAT â
 docker compose up
 ```
 
-Currently this starts only the NATS server (client port `4222`, monitoring at <http://localhost:8222>).
+This starts the NATS server (client port `4222`, monitoring at <http://localhost:8222>) and two demo
+agents (`edge-gateway-01`, `sensor-hub-02`) that publish heartbeats. See [`agent/`](agent/README.md).
 
 ## License
 

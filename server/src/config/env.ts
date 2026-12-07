@@ -10,6 +10,8 @@ export interface Env {
   /** Access token lifetime in seconds. */
   JWT_TTL_SECS: number;
   DEVICE_OFFLINE_AFTER_SECS: number;
+  /** Trust X-Forwarded-For (set when running behind a reverse proxy). */
+  TRUST_PROXY: boolean;
 }
 
 const MIN_JWT_SECRET_LENGTH = 32;
@@ -42,6 +44,7 @@ export function validateEnv(raw: Record<string, unknown>): Env {
     JWT_SECRET: str('JWT_SECRET'),
     JWT_TTL_SECS: int('JWT_TTL_SECS', 8 * 60 * 60),
     DEVICE_OFFLINE_AFTER_SECS: int('DEVICE_OFFLINE_AFTER_SECS', 30),
+    TRUST_PROXY: raw.TRUST_PROXY === 'true',
   };
 
   if (env.JWT_SECRET && env.JWT_SECRET.length < MIN_JWT_SECRET_LENGTH) {

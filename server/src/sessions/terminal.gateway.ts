@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import { Logger, OnModuleDestroy } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { OnGatewayConnection, WebSocketGateway } from '@nestjs/websockets';
 import { WebSocket, type RawData } from 'ws';
 import { AuthService } from '../auth/auth.service.js';
+import type { Env } from '../config/env.js';
 import { DevicesService } from '../devices/devices.service.js';
+import { clientIp } from './client-ip.js';
 import { SessionsService } from './sessions.service.js';
 import {
   CloseCode,
@@ -27,16 +30,20 @@ const MAX_FRAME_BYTES = 64 * 1024;
 export class TerminalGateway implements OnGatewayConnection, OnModuleDestroy {
   private readonly logger = new Logger(TerminalGateway.name);
   private readonly running = new Set<Terminal>();
+  private readonly trustProxy: boolean;
 
   constructor(
     private readonly auth: AuthService,
     private readonly devices: DevicesService,
     private readonly sessions: SessionsService,
     private readonly terminals: TerminalService,
-  ) {}
+    config: ConfigService<Env, true>,
+  ) {
+    this.trustProxy = config.get('TRUST_PROXY', { infer: true });
+  }
 
   handleConnection(socket: WebSocket, request: IncomingMessage): void {
-    const clientIp = request.socket.remoteAddress ?? null;
+    const ip = clientIp(request, this.trustProxy);
     const timer = setTimeout(
       () => fail(socket, CloseCode.badRequest, 'expected an open message'),
       OPEN_MESSAGE_TIMEOUT_MS,
@@ -44,7 +51,7 @@ export class TerminalGateway implements OnGatewayConnection, OnModuleDestroy {
     socket.once('close', () => clearTimeout(timer));
     socket.once('message', (data, isBinary) => {
       clearTimeout(timer);
-      void this.open(socket, toBuffer(data), isBinary, clientIp).catch((err: unknown) => {
+      void this.open(socket, toBuffer(data), isBinary, ip).catch((err: unknown) => {
         this.logger.error(`Failed to open session: ${String(err)}`);
         fail(socket, CloseCode.internalError, 'internal error');
       });

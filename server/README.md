@@ -53,7 +53,8 @@ All routes except login and health need `Authorization: Bearer <token>`.
 ## Configuration
 
 See [`.env.example`](.env.example): `DATABASE_URL`, `NATS_URL`, `JWT_SECRET` (≥ 32 chars),
-`JWT_TTL_SECS`, `ADMIN_USERNAME` / `ADMIN_PASSWORD` (seed only), `DEVICE_OFFLINE_AFTER_SECS`.
+`JWT_TTL_SECS`, `ADMIN_USERNAME` / `ADMIN_PASSWORD` (seed only), `DEVICE_OFFLINE_AFTER_SECS`,
+`TRUST_PROXY` (take the audit-log client IP from `X-Forwarded-For`; only behind a reverse proxy).
 Invalid configuration stops the server at startup with a list of problems.
 
 ## Code tour

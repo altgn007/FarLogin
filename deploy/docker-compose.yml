@@ -29,6 +29,47 @@ services:
       retries: 10
     restart: unless-stopped
 
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: farlogin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-farlogin}
+      POSTGRES_DB: farlogin
+    volumes:
+      - pgdata:/var/lib/postgresql
+    ports:
+      - "5432:5432" # exposed for local development (`npm run start:dev`)
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U farlogin -d farlogin"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  server:
+    build: ../server
+    image: farlogin/server:dev
+    environment:
+      DATABASE_URL: postgresql://farlogin:${POSTGRES_PASSWORD:-farlogin}@postgres:5432/farlogin?schema=public
+      NATS_URL: nats://nats:4222
+      # Development defaults; override them in a root .env file (see .env.example).
+      JWT_SECRET: ${JWT_SECRET:-insecure-development-secret-do-not-use-in-production}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-farlogin}
+    ports:
+      - "3000:3000" # REST API, Swagger UI (/api/docs), terminal WebSocket (/ws/terminal)
+    depends_on:
+      nats:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
   agent-1:
     <<: *agent
     hostname: edge-gateway-01
@@ -42,3 +83,6 @@ services:
     environment:
       <<: *agent-env
       FL_DEVICE_ID: sensor-hub-02
+
+volumes:
+  pgdata:

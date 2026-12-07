@@ -2,7 +2,8 @@
 
 Infrastructure for running FarLogin locally.
 
-- `docker-compose.yml` — all services: NATS and two demo agents ("fake IoT devices"). Included by the root `compose.yaml`.
+- `docker-compose.yml` — all services: NATS, PostgreSQL, the backend and two demo agents ("fake IoT devices"). Included by the root `compose.yaml`.
+- Settings can be overridden in a root `.env` file; see [`../.env.example`](../.env.example).
 - `nats/nats.conf` — NATS server configuration.
 
 ## Run

@@ -2,10 +2,11 @@
 
 1. [NATS: server ↔ device](#subjects)
 2. [WebSocket: browser ↔ server](#browser--server-websocket)
+3. [Enrollment: device → server (HTTPS)](#enrollment-device--server-https)
 
 All traffic between the backend and a device (FLNode agent) goes through NATS.
 Every subject used by a device starts with `fl.dev.<deviceId>.`, so one permission
-rule — `fl.dev.<deviceId>.>` — confines a device to its own traffic (enforced in M5).
+rule set confines a device to its own traffic (see [security.md](security.md#3-authorization-a-device-can-only-touch-its-own-subjects)).
 Session subjects are nested under the device for the same reason: no device can
 subscribe to another device's keystrokes or output.
 
@@ -117,3 +118,24 @@ Closing the WebSocket ends the shell on the device.
 
 Every session is recorded in the `TerminalSession` table (user, device, client IP,
 start, end, exit code) and listed by `GET /api/sessions`.
+
+## Enrollment: device → server (HTTPS)
+
+A device without credentials enrolls once. The admin creates a token with
+`POST /api/enrollments {"deviceId"}` (signed in); the agent then calls:
+
+```http
+POST /api/enroll
+Content-Type: application/json
+
+{ "token": "flt_…", "deviceId": "edge-gateway-03", "publicKey": "UB…" }
+```
+
+`publicKey` is the agent's freshly generated NATS user public key. The answer:
+
+```json
+{ "deviceId": "edge-gateway-03", "jwt": "eyJ0eXAiOiJKV1Qi…", "natsUrl": "tls://nats:4222" }
+```
+
+The agent combines the JWT with its private seed into a standard `.creds` file and
+connects to NATS with it. Any failure is a plain `401`; too many attempts get `429`.

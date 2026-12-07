@@ -19,16 +19,20 @@ Browser-based remote terminal access to IoT and field devices behind NAT/CGNAT â
 docker compose up
 ```
 
-This starts NATS, PostgreSQL, the backend and two demo agents (`edge-gateway-01`,
-`sensor-hub-02`). Then:
+Then open **<http://localhost:8080>**, sign in as `admin` / `farlogin`, pick a device and
+press **Open terminal**.
 
-- Swagger UI: <http://localhost:3000/api/docs> (log in as `admin` / `farlogin`)
-- Open a terminal through the backend:
+This starts NATS, PostgreSQL, the backend, the web UI and two demo agents
+(`edge-gateway-01`, `sensor-hub-02`) that play the role of IoT devices.
+
+Other ways in:
+
+- Swagger UI: <http://localhost:3000/api/docs>
+- Through the backend from a script:
   `cd server && ADMIN_PASSWORD=farlogin node scripts/try-terminal.mjs edge-gateway-01 "uname -a"`
-- Or talk to a device directly over NATS:
-  `cd agent && cargo run --example flterm -- --device edge-gateway-01`
+- Directly over NATS: `cd agent && cargo run --example flterm -- --device edge-gateway-01`
 
-See [`agent/`](agent/README.md), [`server/`](server/README.md) and the [protocols](docs/protocol.md).
+See [`agent/`](agent/README.md), [`server/`](server/README.md), [`web/`](web/README.md) and the [protocols](docs/protocol.md).
 
 ## License
 

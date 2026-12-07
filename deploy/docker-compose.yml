@@ -52,6 +52,7 @@ services:
     environment:
       DATABASE_URL: postgresql://farlogin:${POSTGRES_PASSWORD:-farlogin}@postgres:5432/farlogin?schema=public
       NATS_URL: nats://nats:4222
+      TRUST_PROXY: "true" # behind the nginx in the web container
       # Development defaults; override them in a root .env file (see .env.example).
       JWT_SECRET: ${JWT_SECRET:-insecure-development-secret-do-not-use-in-production}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
@@ -68,6 +69,16 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+    restart: unless-stopped
+
+  web:
+    build: ../web
+    image: farlogin/web:dev
+    ports:
+      - "8080:8080" # web UI → http://localhost:8080
+    depends_on:
+      server:
+        condition: service_healthy
     restart: unless-stopped
 
   agent-1:

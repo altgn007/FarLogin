@@ -20,7 +20,14 @@ docker compose up
 ```
 
 This starts the NATS server (client port `4222`, monitoring at <http://localhost:8222>) and two demo
-agents (`edge-gateway-01`, `sensor-hub-02`) that publish heartbeats. See [`agent/`](agent/README.md).
+agents (`edge-gateway-01`, `sensor-hub-02`). Open a shell on one of them from the command line:
+
+```bash
+cd agent
+cargo run --example flterm -- --device edge-gateway-01
+```
+
+See [`agent/`](agent/README.md) and the [NATS protocol](docs/protocol.md).
 
 ## License
 

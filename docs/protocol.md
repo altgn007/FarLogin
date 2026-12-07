@@ -1,0 +1,85 @@
+# FarLogin NATS protocol
+
+All traffic between the backend and a device (FLNode agent) goes through NATS.
+Every subject used by a device starts with `fl.dev.<deviceId>.`, so one permission
+rule — `fl.dev.<deviceId>.>` — confines a device to its own traffic (enforced in M5).
+Session subjects are nested under the device for the same reason: no device can
+subscribe to another device's keystrokes or output.
+
+`<deviceId>` and `<sessionId>` are single subject tokens: 1–64 characters from `[A-Za-z0-9_-]`.
+
+## Subjects
+
+| Subject                                   | Direction        | Payload                                         |
+| ----------------------------------------- | ---------------- | ----------------------------------------------- |
+| `fl.dev.<deviceId>.heartbeat`             | agent → server   | JSON [heartbeat](#heartbeat)                    |
+| `fl.dev.<deviceId>.sess.open`             | server → agent   | request/reply, JSON [open](#open-a-session)     |
+| `fl.dev.<deviceId>.sess.<sessionId>.in`   | server → agent   | raw bytes (keyboard input)                      |
+| `fl.dev.<deviceId>.sess.<sessionId>.out`  | agent → server   | raw bytes (terminal output)                     |
+| `fl.dev.<deviceId>.sess.<sessionId>.resize` | server → agent | JSON `{"cols": 132, "rows": 40}`                |
+| `fl.dev.<deviceId>.sess.<sessionId>.close`  | server → agent | empty — terminates the shell                    |
+| `fl.dev.<deviceId>.sess.<sessionId>.exit`   | agent → server | JSON `{"code": 0}` — shell has exited           |
+
+Terminal data is sent as raw bytes (no JSON/base64 wrapping): it is the hot path,
+and NATS payloads are binary-safe.
+
+## Heartbeat
+
+Published every `heartbeat_interval_secs` (default 10 s):
+
+```json
+{
+  "device_id": "edge-gateway-01",
+  "hostname": "edge-gateway-01",
+  "os": "linux",
+  "os_version": "Debian GNU/Linux 13 (trixie)",
+  "arch": "x86_64",
+  "uptime_secs": 821,
+  "agent_version": "0.1.0",
+  "sent_at_ms": 1796639054534
+}
+```
+
+## Open a session
+
+The **server** chooses the session ID. Request:
+
+```json
+{ "session_id": "3f2a9c1e", "cols": 80, "rows": 24 }
+```
+
+`cols`/`rows` are optional (default 80×24, max 1000). Reply:
+
+```json
+{ "ok": true }
+{ "ok": false, "error": "too many concurrent sessions (max 4)" }
+```
+
+If no agent is listening, NATS answers immediately with *no responders* — the device is offline.
+
+### Ordering rules
+
+1. The server subscribes to `.out` and `.exit` **before** sending the open request,
+   so the first prompt is not lost.
+2. The agent subscribes to `.in`/`.resize`/`.close` **before** replying `ok`,
+   so input sent right after the reply is not lost.
+3. The agent uses one wildcard subscription (`…sess.<sessionId>.*`) for all control
+   messages, which preserves their order (e.g. typed input arrives before a close).
+
+## Sequence
+
+```mermaid
+sequenceDiagram
+    participant S as Server
+    participant N as NATS
+    participant A as FLNode agent
+    S->>N: SUB fl.dev.D.sess.S.out / .exit
+    S->>N: REQ fl.dev.D.sess.open {session_id: S}
+    N->>A: open request
+    A->>A: spawn shell in PTY, SUB fl.dev.D.sess.S.*
+    A-->>S: {"ok": true}
+    S->>A: .in  "ls\r"
+    A->>S: .out "file1 file2 ..."
+    S->>A: .close
+    A->>S: .exit {"code": 1}
+```

@@ -29,3 +29,15 @@ docker run --rm -it --network farlogin_default -v farlogin_secrets:/s:ro natsio/
 ```
 
 Start from scratch (new keys, no devices): `docker compose down -v`.
+
+## End-to-end checks
+
+With the stack running (CI runs both after `docker compose up -d --build`):
+
+```bash
+node deploy/smoke-test.mjs        # sign-in, enrollment, a real terminal command, audit log
+sh deploy/check-permissions.sh    # a device's creds are denied on another device's subjects
+```
+
+The smoke test needs only Node 22+ (built-in `fetch` and `WebSocket`); the permission check
+runs the NATS CLI from the `nats-box` image.

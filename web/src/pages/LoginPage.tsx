@@ -23,10 +23,13 @@ export function LoginPage() {
     try {
       await login(username, password);
     } catch (err) {
+      const status = err instanceof ApiError ? err.status : 0;
       setError(
-        err instanceof ApiError && err.status === 401
+        status === 401
           ? 'Invalid username or password'
-          : 'Could not reach the server',
+          : status === 429
+            ? 'Too many attempts, try again in a minute'
+            : 'Could not reach the server',
       );
     } finally {
       setBusy(false);

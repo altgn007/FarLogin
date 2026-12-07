@@ -3,6 +3,8 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 import { AuthProvider } from './auth/AuthContext';
 import { useAuth } from './auth/useAuth';
 import { Layout } from './components/Layout';
+import { AddDevicePage } from './pages/AddDevicePage';
+import { AuditPage } from './pages/AuditPage';
 import { DevicesPage } from './pages/DevicesPage';
 import { LoginPage } from './pages/LoginPage';
 import { SessionsPage } from './pages/SessionsPage';
@@ -41,7 +43,9 @@ export function App() {
                 </Suspense>
               }
             />
+            <Route path="devices/new" element={<AddDevicePage />} />
             <Route path="sessions" element={<SessionsPage />} />
+            <Route path="audit" element={<AuditPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

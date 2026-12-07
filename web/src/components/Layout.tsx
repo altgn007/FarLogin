@@ -24,6 +24,9 @@ export function Layout() {
             <NavLink to="/sessions" className={navClass}>
               Sessions
             </NavLink>
+            <NavLink to="/audit" className={navClass}>
+              Audit
+            </NavLink>
           </nav>
           <div className="ml-auto flex items-center gap-3 text-sm">
             <span className="hidden text-zinc-400 sm:inline">{username}</span>

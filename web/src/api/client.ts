@@ -1,5 +1,5 @@
 import { clearToken, loadToken } from '../auth/token';
-import type { Device, Session } from './types';
+import type { AuditEvent, Device, Enrollment, Session } from './types';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -48,4 +48,7 @@ export const api = {
     request<Session[]>(
       `/sessions?limit=100${deviceId ? `&deviceId=${encodeURIComponent(deviceId)}` : ''}`,
     ),
+  createEnrollment: (deviceId: string) =>
+    request<Enrollment>('/enrollments', { method: 'POST', body: JSON.stringify({ deviceId }) }),
+  audit: () => request<AuditEvent[]>('/audit?limit=200'),
 };

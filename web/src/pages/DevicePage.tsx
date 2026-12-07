@@ -46,12 +46,12 @@ export function DevicePage() {
       {device && (
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           {[
-            ['Hostname', device.hostname],
-            ['OS', device.osVersion ?? device.os],
-            ['Architecture', device.arch],
-            ['Agent', `v${device.agentVersion}`],
+            ['Hostname', device.hostname ?? '—'],
+            ['OS', device.osVersion ?? device.os ?? '—'],
+            ['Architecture', device.arch ?? '—'],
+            ['Agent', device.agentVersion ? `v${device.agentVersion}` : '—'],
             ['Uptime', device.uptimeSecs != null ? formatDuration(device.uptimeSecs) : '—'],
-            ['Last heartbeat', timeAgo(device.lastSeenAt)],
+            ['Last heartbeat', device.lastSeenAt ? timeAgo(device.lastSeenAt) : 'never'],
           ].map(([label, value]) => (
             <div key={label} className="rounded-lg border border-zinc-800 bg-zinc-900/50 px-3 py-2">
               <dt className="text-xs text-zinc-500">{label}</dt>

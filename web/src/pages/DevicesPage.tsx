@@ -19,6 +19,12 @@ export function DevicesPage() {
             {devices ? `${onlineCount} of ${devices.length} online` : 'Loading…'}
           </p>
         </div>
+        <Link
+          to="/devices/new"
+          className="rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-medium whitespace-nowrap text-white transition hover:bg-emerald-500"
+        >
+          + Add device
+        </Link>
       </div>
 
       {error && (
@@ -29,7 +35,7 @@ export function DevicesPage() {
 
       {!loading && devices?.length === 0 && (
         <div className="rounded-xl border border-dashed border-zinc-800 p-10 text-center text-zinc-400">
-          No devices yet. Start an FLNode agent and it will appear here within seconds.
+          No devices yet. Use “Add device” to create an enrollment token for an FLNode agent.
         </div>
       )}
 
@@ -56,22 +62,26 @@ export function DevicesPage() {
                     >
                       {device.id}
                     </Link>
-                    <div className="font-mono text-xs text-zinc-500">{device.hostname}</div>
+                    <div className="font-mono text-xs text-zinc-500">
+                      {device.hostname ?? 'waiting for first heartbeat'}
+                    </div>
                   </td>
                   <td className="px-4 py-3">
                     <StatusBadge online={device.online} />
                   </td>
                   <td className="hidden px-4 py-3 text-zinc-300 md:table-cell">
-                    {device.osVersion ?? device.os}
-                    <div className="text-xs text-zinc-500">
-                      {device.arch} · agent {device.agentVersion}
-                    </div>
+                    {device.osVersion ?? device.os ?? '—'}
+                    {device.agentVersion && (
+                      <div className="text-xs text-zinc-500">
+                        {device.arch} · agent {device.agentVersion}
+                      </div>
+                    )}
                   </td>
                   <td className="hidden px-4 py-3 text-zinc-300 lg:table-cell">
                     {device.uptimeSecs != null ? formatDuration(device.uptimeSecs) : '—'}
                   </td>
                   <td className="hidden px-4 py-3 text-zinc-400 sm:table-cell">
-                    {timeAgo(device.lastSeenAt)}
+                    {device.lastSeenAt ? timeAgo(device.lastSeenAt) : 'never'}
                   </td>
                   <td className="px-4 py-3 text-right">
                     <Link

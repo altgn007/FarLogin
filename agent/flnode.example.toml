@@ -5,3 +5,5 @@
 nats_url = "nats://127.0.0.1:4222"
 device_id = "edge-gateway-01"   # 1-64 chars from [A-Za-z0-9_-]; defaults to the short hostname
 heartbeat_interval_secs = 10
+shell = "/bin/bash"            # defaults to the user's login shell
+max_sessions = 4

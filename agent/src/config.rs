@@ -12,10 +12,11 @@ use anyhow::{Context, Result, bail};
 use clap::Parser;
 use serde::Deserialize;
 
-use crate::system;
+use crate::{subjects, system};
 
 const DEFAULT_NATS_URL: &str = "nats://127.0.0.1:4222";
 const DEFAULT_HEARTBEAT_SECS: u64 = 10;
+const DEFAULT_MAX_SESSIONS: usize = 4;
 
 /// Command-line arguments. Every option can also be set via an environment variable.
 #[derive(Debug, Default, Parser)]
@@ -36,6 +37,14 @@ pub struct Cli {
     /// Seconds between heartbeats [default: 10]
     #[arg(long, env = "FL_HEARTBEAT_INTERVAL")]
     pub heartbeat_interval: Option<u64>,
+
+    /// Shell to start for terminal sessions [default: the user's login shell]
+    #[arg(long, env = "FL_SHELL")]
+    pub shell: Option<String>,
+
+    /// Maximum number of concurrent terminal sessions [default: 4]
+    #[arg(long, env = "FL_MAX_SESSIONS")]
+    pub max_sessions: Option<usize>,
 }
 
 /// Shape of the TOML config file. All keys are optional.
@@ -45,6 +54,8 @@ struct FileConfig {
     nats_url: Option<String>,
     device_id: Option<String>,
     heartbeat_interval_secs: Option<u64>,
+    shell: Option<String>,
+    max_sessions: Option<usize>,
 }
 
 /// Fully resolved, validated configuration used by the rest of the agent.
@@ -53,6 +64,9 @@ pub struct Config {
     pub nats_url: String,
     pub device_id: String,
     pub heartbeat_interval: Duration,
+    /// `None` means the user's default login shell.
+    pub shell: Option<String>,
+    pub max_sessions: usize,
 }
 
 impl Config {
@@ -84,10 +98,20 @@ impl Config {
             bail!("heartbeat interval must be at least 1 second");
         }
 
+        let max_sessions = cli
+            .max_sessions
+            .or(file.max_sessions)
+            .unwrap_or(DEFAULT_MAX_SESSIONS);
+        if max_sessions == 0 {
+            bail!("max_sessions must be at least 1");
+        }
+
         Ok(Self {
             nats_url,
             device_id,
             heartbeat_interval: Duration::from_secs(heartbeat_secs),
+            shell: cli.shell.or(file.shell),
+            max_sessions,
         })
     }
 }
@@ -105,11 +129,7 @@ fn parse_file(text: &str) -> Result<FileConfig> {
 /// The device ID becomes a single token of a NATS subject (`fl.dev.<id>.heartbeat`),
 /// so it must not contain `.` (token separator), `*` / `>` (wildcards) or whitespace.
 fn validate_device_id(id: &str) -> Result<()> {
-    let valid = (1..=64).contains(&id.len())
-        && id
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
-    if !valid {
+    if !subjects::is_valid_token(id) {
         bail!("invalid device id {id:?}: use 1-64 characters from [A-Za-z0-9_-]");
     }
     Ok(())

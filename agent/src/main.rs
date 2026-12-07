@@ -1,11 +1,13 @@
 //! FLNode — the FarLogin device agent.
 //!
-//! Connects outbound to a NATS server and publishes periodic heartbeats.
-//! Terminal sessions over a PTY are added in the next milestone.
+//! Connects outbound to a NATS server, publishes periodic heartbeats and
+//! serves interactive terminal sessions through a PTY.
 
 mod config;
 mod heartbeat;
 mod nats;
+mod pty;
+mod session;
 mod subjects;
 mod system;
 
@@ -17,6 +19,7 @@ use tracing::info;
 use tracing_subscriber::EnvFilter;
 
 use crate::config::{Cli, Config};
+use crate::session::SessionManager;
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -38,9 +41,16 @@ async fn main() -> Result<()> {
     );
 
     let client = nats::connect(&config.nats_url, &config.device_id).await?;
+    let sessions = SessionManager::new(
+        client.clone(),
+        config.device_id.clone(),
+        config.shell.clone(),
+        config.max_sessions,
+    );
 
     tokio::select! {
         () = heartbeat::run(client.clone(), config.device_id.clone(), config.heartbeat_interval) => {}
+        result = sessions.run() => result?,
         () = shutdown_signal() => info!("shutdown signal received"),
     }
 

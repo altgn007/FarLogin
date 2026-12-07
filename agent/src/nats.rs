@@ -16,6 +16,8 @@ pub async fn connect(url: &str, device_id: &str) -> Result<Client> {
     ConnectOptions::new()
         .name(format!("flnode-{device_id}"))
         .retry_on_initial_connect()
+        // The agent never consumes its own messages (e.g. terminal output).
+        .no_echo()
         .reconnect_delay_callback(backoff)
         .event_callback(|event| async move {
             match event {

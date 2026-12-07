@@ -16,7 +16,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 # shell and the usual tools (ls, top, ps) for the terminal demo.
 FROM debian:trixie-slim
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends procps ca-certificates \
+    && apt-get install -y --no-install-recommends procps nano less ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=build /usr/local/bin/flnode /usr/local/bin/flnode
 ENTRYPOINT ["flnode"]

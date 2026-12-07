@@ -1,4 +1,7 @@
-# FarLogin NATS protocol
+# FarLogin protocols
+
+1. [NATS: server ↔ device](#subjects)
+2. [WebSocket: browser ↔ server](#browser--server-websocket)
 
 All traffic between the backend and a device (FLNode agent) goes through NATS.
 Every subject used by a device starts with `fl.dev.<deviceId>.`, so one permission
@@ -83,3 +86,34 @@ sequenceDiagram
     S->>A: .close
     A->>S: .exit {"code": 1}
 ```
+
+## Browser ↔ server (WebSocket)
+
+Endpoint: `ws://<host>/ws/terminal`. Binary frames carry raw terminal bytes in both
+directions; text frames carry JSON control messages.
+
+Browsers cannot set an `Authorization` header on a WebSocket, and a token in the URL
+would end up in access logs, so the JWT travels in the **first message**:
+
+| Direction        | Frame  | Message                                                                 |
+| ---------------- | ------ | ----------------------------------------------------------------------- |
+| browser → server | text   | `{"type":"open","token":"<jwt>","deviceId":"edge-gateway-01","cols":120,"rows":32}` — must come within 10 s |
+| server → browser | text   | `{"type":"opened","sessionId":"<uuid>"}`                                |
+| browser → server | binary | keyboard input                                                          |
+| browser → server | text   | `{"type":"resize","cols":132,"rows":40}`                                |
+| server → browser | binary | terminal output                                                         |
+| server → browser | text   | `{"type":"exit","code":0}`, then the server closes with code 1000       |
+| server → browser | text   | `{"type":"error","message":"..."}`, then the server closes with a code below |
+
+Closing the WebSocket ends the shell on the device.
+
+| Close code | Meaning                                  |
+| ---------- | ---------------------------------------- |
+| 1000       | Shell exited normally                    |
+| 4400       | Malformed or missing open message        |
+| 4401       | Invalid or expired token                 |
+| 4404       | Unknown, offline or refusing device      |
+| 4500       | Internal server error                    |
+
+Every session is recorded in the `TerminalSession` table (user, device, client IP,
+start, end, exit code) and listed by `GET /api/sessions`.

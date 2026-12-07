@@ -1,9 +1,11 @@
 //! FLNode — the FarLogin device agent.
 //!
-//! Connects outbound to a NATS server, publishes periodic heartbeats and
-//! serves interactive terminal sessions through a PTY.
+//! Enrolls once with a one-time token, then connects outbound to a NATS
+//! server over TLS, publishes periodic heartbeats and serves interactive
+//! terminal sessions through a PTY.
 
 mod config;
+mod enroll;
 mod heartbeat;
 mod nats;
 mod pty;
@@ -23,6 +25,13 @@ use crate::session::SessionManager;
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    // One TLS crypto backend for both the NATS client and enrollment. ring is
+    // used instead of aws-lc-rs because it cross-compiles to small IoT targets
+    // without a C toolchain/cmake; rustls marks it deprecated only because it
+    // lacks post-quantum key exchange.
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
+
     // Log level is controlled with RUST_LOG (e.g. RUST_LOG=flnode=debug).
     // By default the NATS client library only reports warnings, since this
     // agent already logs connection events itself.
@@ -40,7 +49,19 @@ async fn main() -> Result<()> {
         "starting FLNode"
     );
 
-    let client = nats::connect(&config.nats_url, &config.device_id).await?;
+    // Enroll on first start; later starts reuse the saved credentials.
+    tokio::select! {
+        result = enroll::ensure_credentials(&config) => result?,
+        () = shutdown_signal() => return Ok(()),
+    }
+
+    let client = nats::connect(
+        &config.nats_url,
+        &config.device_id,
+        &config.creds_file,
+        config.ca_file.as_deref(),
+    )
+    .await?;
     let sessions = SessionManager::new(
         client.clone(),
         config.device_id.clone(),

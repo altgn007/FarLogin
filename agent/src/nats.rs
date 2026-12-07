@@ -1,5 +1,6 @@
 //! NATS connection setup.
 
+use std::path::Path;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
@@ -9,11 +10,27 @@ use tracing::{info, warn};
 const BACKOFF_BASE: Duration = Duration::from_millis(250);
 const BACKOFF_MAX: Duration = Duration::from_secs(30);
 
-/// Connects to NATS. The connection is established in the background and
-/// re-established automatically with exponential backoff whenever it drops,
-/// so the agent keeps running even if the server is not reachable yet.
-pub async fn connect(url: &str, device_id: &str) -> Result<Client> {
-    ConnectOptions::new()
+/// Connects to NATS over TLS, authenticated with the device's credentials file.
+///
+/// The connection is established in the background and re-established
+/// automatically with exponential backoff whenever it drops, so the agent
+/// keeps running even if the server is not reachable yet.
+pub async fn connect(
+    url: &str,
+    device_id: &str,
+    creds_file: &Path,
+    ca_file: Option<&Path>,
+) -> Result<Client> {
+    let mut options = ConnectOptions::with_credentials_file(creds_file)
+        .await
+        .with_context(|| format!("failed to read credentials {}", creds_file.display()))?
+        // Never fall back to plain text, whatever the URL scheme says.
+        .require_tls(true);
+    if let Some(ca) = ca_file {
+        options = options.add_root_certificates(ca.to_path_buf());
+    }
+
+    options
         .name(format!("flnode-{device_id}"))
         .retry_on_initial_connect()
         // The agent never consumes its own messages (e.g. terminal output).

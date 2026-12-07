@@ -14,7 +14,8 @@ use serde::Deserialize;
 
 use crate::{subjects, system};
 
-const DEFAULT_NATS_URL: &str = "nats://127.0.0.1:4222";
+const DEFAULT_NATS_URL: &str = "tls://127.0.0.1:4222";
+const DEFAULT_CREDS_FILE: &str = "/var/lib/flnode/flnode.creds";
 const DEFAULT_HEARTBEAT_SECS: u64 = 10;
 const DEFAULT_MAX_SESSIONS: usize = 4;
 
@@ -26,7 +27,7 @@ pub struct Cli {
     #[arg(short, long, env = "FL_CONFIG")]
     pub config: Option<PathBuf>,
 
-    /// NATS server URL [default: nats://127.0.0.1:4222]
+    /// NATS server URL [default: tls://127.0.0.1:4222]
     #[arg(long, env = "FL_NATS_URL")]
     pub nats_url: Option<String>,
 
@@ -45,6 +46,22 @@ pub struct Cli {
     /// Maximum number of concurrent terminal sessions [default: 4]
     #[arg(long, env = "FL_MAX_SESSIONS")]
     pub max_sessions: Option<usize>,
+
+    /// NATS credentials file, written on enrollment [default: /var/lib/flnode/flnode.creds]
+    #[arg(long, env = "FL_CREDS_FILE")]
+    pub creds_file: Option<PathBuf>,
+
+    /// CA certificate to trust for NATS and enrollment [default: public web PKI]
+    #[arg(long, env = "FL_CA_FILE")]
+    pub ca_file: Option<PathBuf>,
+
+    /// Backend URL to enroll with, e.g. https://farlogin.example.com:8443
+    #[arg(long, env = "FL_ENROLL_URL")]
+    pub enroll_url: Option<String>,
+
+    /// One-time enrollment token (only needed until the device has credentials)
+    #[arg(long, env = "FL_ENROLL_TOKEN", hide_env_values = true)]
+    pub enroll_token: Option<String>,
 }
 
 /// Shape of the TOML config file. All keys are optional.
@@ -56,6 +73,10 @@ struct FileConfig {
     heartbeat_interval_secs: Option<u64>,
     shell: Option<String>,
     max_sessions: Option<usize>,
+    creds_file: Option<PathBuf>,
+    ca_file: Option<PathBuf>,
+    enroll_url: Option<String>,
+    enroll_token: Option<String>,
 }
 
 /// Fully resolved, validated configuration used by the rest of the agent.
@@ -67,6 +88,11 @@ pub struct Config {
     /// `None` means the user's default login shell.
     pub shell: Option<String>,
     pub max_sessions: usize,
+    pub creds_file: PathBuf,
+    /// `None` means the public web PKI roots.
+    pub ca_file: Option<PathBuf>,
+    pub enroll_url: Option<String>,
+    pub enroll_token: Option<String>,
 }
 
 impl Config {
@@ -112,6 +138,13 @@ impl Config {
             heartbeat_interval: Duration::from_secs(heartbeat_secs),
             shell: cli.shell.or(file.shell),
             max_sessions,
+            creds_file: cli
+                .creds_file
+                .or(file.creds_file)
+                .unwrap_or_else(|| PathBuf::from(DEFAULT_CREDS_FILE)),
+            ca_file: cli.ca_file.or(file.ca_file),
+            enroll_url: cli.enroll_url.or(file.enroll_url),
+            enroll_token: cli.enroll_token.or(file.enroll_token),
         })
     }
 }

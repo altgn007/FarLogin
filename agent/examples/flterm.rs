@@ -1,14 +1,18 @@
 //! `flterm` — a tiny NATS terminal client for testing FLNode without the web UI.
 //!
+//! NATS requires TLS and credentials. With docker compose running, copy the
+//! backend's secrets once (see server/.env.example), then:
+//!
 //! Interactive shell on a device (press Ctrl+] to close the session):
-//!     cargo run --example flterm -- --device edge-gateway-01
+//!     cargo run --example flterm -- --creds ../server/.secrets/backend.creds //!         --ca ../server/.secrets/ca.pem --device edge-gateway-01
 //!
 //! Run a single command and print its output:
-//!     cargo run --example flterm -- --device edge-gateway-01 --exec "uname -a"
+//!     cargo run --example flterm -- ... --device edge-gateway-01 --exec "uname -a"
 //!
 //! It speaks the same protocol the backend will use (see `docs/protocol.md`).
 
 use std::io::Write;
+use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, bail};
@@ -23,8 +27,16 @@ use serde_json::json;
 #[command(about = "Open a terminal session on an FLNode device over NATS")]
 struct Args {
     /// NATS server URL.
-    #[arg(long, env = "FL_NATS_URL", default_value = "nats://127.0.0.1:4222")]
+    #[arg(long, env = "FL_NATS_URL", default_value = "tls://127.0.0.1:4222")]
     nats_url: String,
+
+    /// NATS credentials file (e.g. the backend's backend.creds).
+    #[arg(long, env = "FL_CREDS_FILE")]
+    creds: PathBuf,
+
+    /// CA certificate of the NATS server.
+    #[arg(long, env = "FL_CA_FILE")]
+    ca: Option<PathBuf>,
 
     /// Target device ID.
     #[arg(long)]
@@ -38,7 +50,17 @@ struct Args {
 #[tokio::main]
 async fn main() -> Result<()> {
     let args = Args::parse();
-    let client = async_nats::connect(&args.nats_url)
+    #[allow(deprecated)] // see main.rs
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let mut options = async_nats::ConnectOptions::with_credentials_file(&args.creds)
+        .await
+        .with_context(|| format!("cannot read {}", args.creds.display()))?
+        .require_tls(true);
+    if let Some(ca) = &args.ca {
+        options = options.add_root_certificates(ca.clone());
+    }
+    let client = options
+        .connect(&args.nats_url)
         .await
         .with_context(|| format!("cannot connect to {}", args.nats_url))?;
 

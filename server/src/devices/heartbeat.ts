@@ -27,8 +27,8 @@ const optionalUptime = (value: unknown): number | null =>
  * Validates a heartbeat payload. Returns undefined for anything malformed.
  *
  * `subjectDeviceId` comes from the NATS subject. Requiring it to match the
- * payload means that, once each device may only publish on its own subjects
- * (M5), no device can report status in another device's name.
+ * payload means that, since each device may only publish on its own subjects
+ * (NATS permissions), no device can report status in another device's name.
  */
 export function parseHeartbeat(subjectDeviceId: string, payload: unknown): Heartbeat | undefined {
   if (typeof payload !== 'object' || payload === null) return undefined;

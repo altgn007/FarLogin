@@ -4,7 +4,7 @@
  * The token lives in localStorage so a page reload keeps you signed in. The
  * trade-off: any script running on the page (an XSS bug) could read it. An
  * HttpOnly cookie would avoid that, at the cost of CSRF protection; see the
- * security notes in the README.
+ * security model in docs/security.md.
  */
 const STORAGE_KEY = 'farlogin.token';
 

@@ -20,19 +20,51 @@ model User {
   sessions     TerminalSession[]
 }
 
-/// A field device running the FLNode agent. Kept up to date from heartbeats.
+/// A field device running the FLNode agent.
+/// Created when it enrolls; the status fields are filled in from heartbeats.
 model Device {
-  /// Device ID chosen by the agent; also a NATS subject token.
+  /// Device ID chosen by the admin; also a NATS subject token.
   id           String            @id
-  hostname     String
-  os           String
+  /// The device's NATS public key (nkey). Its private key never leaves the device.
+  publicKey    String?           @unique
+  enrolledAt   DateTime?
+  hostname     String?
+  os           String?
   osVersion    String?
-  arch         String
-  agentVersion String
+  arch         String?
+  agentVersion String?
   uptimeSecs   Int?
-  lastSeenAt   DateTime
+  lastSeenAt   DateTime?
   createdAt    DateTime          @default(now())
   sessions     TerminalSession[]
+}
+
+/// One-time token that lets a device enroll. Only a hash of the token is stored.
+model EnrollmentToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  deviceId  String
+  /// SHA-256 of the token: a database leak does not reveal usable tokens.
+  tokenHash String    @unique
+  createdBy String
+  createdAt DateTime  @default(now())
+  expiresAt DateTime
+  usedAt    DateTime?
+
+  @@index([deviceId])
+}
+
+/// Security-relevant events: sign-ins, enrollment tokens, enrollments.
+model AuditEvent {
+  id        String   @id @default(uuid()) @db.Uuid
+  createdAt DateTime @default(now())
+  /// e.g. "auth.login", "auth.login_failed", "enrollment.created", "device.enrolled"
+  action    String
+  username  String?
+  deviceId  String?
+  ip        String?
+  detail    String?
+
+  @@index([createdAt])
 }
 
 /// Audit log entry: who opened a terminal on which device, and when.

@@ -46,8 +46,8 @@ export class DevicesService implements OnModuleInit {
   }
 
   /** Online = a heartbeat arrived within DEVICE_OFFLINE_AFTER_SECS. */
-  isOnline(lastSeenAt: Date, now = Date.now()): boolean {
-    return now - lastSeenAt.getTime() < this.offlineAfterMs;
+  isOnline(lastSeenAt: Date | null, now = Date.now()): boolean {
+    return lastSeenAt !== null && now - lastSeenAt.getTime() < this.offlineAfterMs;
   }
 
   private async handleHeartbeat(msg: Msg): Promise<void> {
@@ -68,18 +68,20 @@ export class DevicesService implements OnModuleInit {
     const { deviceId, ...fields } = heartbeat;
     const data = { ...fields, lastSeenAt: new Date() };
     try {
-      await this.prisma.device.upsert({
-        where: { id: deviceId },
-        create: { id: deviceId, ...data },
-        update: data,
+      // Only enrolled devices are tracked. NATS permissions already stop a
+      // device from publishing another's heartbeat; this also ignores strays.
+      const { count } = await this.prisma.device.updateMany({
+        where: { id: deviceId, enrolledAt: { not: null } },
+        data,
       });
+      if (count === 0) this.logger.warn(`Ignoring heartbeat from unenrolled device ${deviceId}`);
     } catch (err) {
       this.logger.error(`Failed to store heartbeat from ${deviceId}: ${String(err)}`);
     }
   }
 
   private toDto(device: Device): DeviceDto {
-    const { createdAt: _createdAt, ...fields } = device;
+    const { createdAt: _createdAt, publicKey: _publicKey, ...fields } = device;
     return { ...fields, online: this.isOnline(device.lastSeenAt) };
   }
 }

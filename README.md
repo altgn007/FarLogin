@@ -1,5 +1,8 @@
 # FarLogin
 
+[![CI](https://github.com/altgn007/FarLogin/actions/workflows/ci.yml/badge.svg)](https://github.com/altgn007/FarLogin/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 FarLogin opens a terminal in your browser on IoT and field devices that sit behind NAT or CGNAT, with no open ports, no VPN and no SSH server on the device.
 
 ![FarLogin demo: sign in, open a terminal on a device, add a new device, audit log](docs/assets/demo.gif)

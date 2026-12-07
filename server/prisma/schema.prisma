@@ -1,0 +1,54 @@
+// FarLogin data model.
+// Run `npx prisma migrate dev` after changing this file.
+
+generator client {
+  provider               = "prisma-client"
+  output                 = "../src/generated/prisma"
+  moduleFormat           = "esm"
+  importFileExtension    = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id           String            @id @default(uuid()) @db.Uuid
+  username     String            @unique
+  passwordHash String
+  createdAt    DateTime          @default(now())
+  sessions     TerminalSession[]
+}
+
+/// A field device running the FLNode agent. Kept up to date from heartbeats.
+model Device {
+  /// Device ID chosen by the agent; also a NATS subject token.
+  id           String            @id
+  hostname     String
+  os           String
+  osVersion    String?
+  arch         String
+  agentVersion String
+  uptimeSecs   Int?
+  lastSeenAt   DateTime
+  createdAt    DateTime          @default(now())
+  sessions     TerminalSession[]
+}
+
+/// Audit log entry: who opened a terminal on which device, and when.
+model TerminalSession {
+  /// Also used as the NATS session ID.
+  id        String    @id @db.Uuid
+  deviceId  String
+  userId    String    @db.Uuid
+  clientIp  String?
+  startedAt DateTime  @default(now())
+  endedAt   DateTime?
+  exitCode  Int?
+
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([startedAt])
+  @@index([deviceId, startedAt])
+}

@@ -1,5 +1,80 @@
 # server
 
-NestJS backend: authentication, device registry, enrollment tokens, audit log and the WebSocket ↔ NATS terminal bridge.
+NestJS backend: login (JWT), device registry fed by agent heartbeats, terminal
+session audit log, and the WebSocket ↔ NATS bridge that connects a browser
+terminal to a device.
 
-_Implementation starts in milestone M3._
+- REST API under `/api`, OpenAPI / Swagger UI at **<http://localhost:3000/api/docs>**
+- Terminal WebSocket at `/ws/terminal` — protocol in [`docs/protocol.md`](../docs/protocol.md)
+- PostgreSQL via Prisma ([`prisma/schema.prisma`](prisma/schema.prisma))
+
+## Run with Docker
+
+From the repository root, `docker compose up -d --build` starts the server together
+with NATS, PostgreSQL and the demo agents. On start the container applies database
+migrations and creates the admin user (default `admin` / `farlogin`; override in a
+root `.env`, see [`../.env.example`](../.env.example)).
+
+## Run locally
+
+```bash
+docker compose up -d nats postgres agent-1 agent-2   # from the repository root
+cd server
+cp .env.example .env        # then set JWT_SECRET and ADMIN_PASSWORD
+npm install
+npx prisma migrate dev      # create the tables
+npm run build && npm run seed
+npm run start:dev
+```
+
+> Stop the `server` container first if it is running, or both will want port 3000.
+
+## Try it without the web UI
+
+```bash
+ADMIN_PASSWORD=farlogin node scripts/try-terminal.mjs edge-gateway-01 "uname -a"
+```
+
+It logs in, lists devices and runs the command through the WebSocket bridge.
+
+## API
+
+| Method | Path              | Description                                   |
+| ------ | ----------------- | --------------------------------------------- |
+| POST   | `/api/auth/login` | `{username, password}` → `{accessToken}`      |
+| GET    | `/api/auth/me`    | Current user                                  |
+| GET    | `/api/devices`    | Devices with `online` status                  |
+| GET    | `/api/devices/:id`| One device                                    |
+| GET    | `/api/sessions`   | Session audit log (`?deviceId=&limit=`)       |
+| GET    | `/api/health`     | Liveness probe (no token needed)              |
+
+All routes except login and health need `Authorization: Bearer <token>`.
+
+## Configuration
+
+See [`.env.example`](.env.example): `DATABASE_URL`, `NATS_URL`, `JWT_SECRET` (≥ 32 chars),
+`JWT_TTL_SECS`, `ADMIN_USERNAME` / `ADMIN_PASSWORD` (seed only), `DEVICE_OFFLINE_AFTER_SECS`.
+Invalid configuration stops the server at startup with a list of problems.
+
+## Code tour
+
+| Path                              | Responsibility                                              |
+| --------------------------------- | ----------------------------------------------------------- |
+| `src/main.ts`, `src/app.setup.ts` | Bootstrap, global prefix, validation, WebSocket adapter, Swagger |
+| `src/config/env.ts`               | Environment validation                                      |
+| `src/auth/`                       | Login, JWT, global guard, scrypt password hashing           |
+| `src/devices/`                    | Heartbeat subscription → `Device` table, online status      |
+| `src/sessions/terminal.service.ts`| NATS side of a terminal session                             |
+| `src/sessions/terminal.gateway.ts`| WebSocket side: auth, bridging, audit records               |
+| `src/sessions/sessions.service.ts`| Audit log queries                                           |
+| `src/nats/`, `src/prisma/`        | Shared NATS connection and Prisma client                    |
+| `src/seed.ts`                     | Creates the admin user                                      |
+
+## Development
+
+```bash
+npm run lint          # oxlint
+npm run format:check  # prettier
+npm test              # unit tests (Vitest)
+npm run test:e2e      # HTTP tests against the real AppModule with fake DB/NATS
+```
